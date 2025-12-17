@@ -1,0 +1,20 @@
+{
+  "appName": "React Playground",
+  "nav": {
+    "home": "Home",
+    "form": "Form",
+    "query": "Query",
+    "roads": "Roads",
+    "map3d": "3D",
+    "store": "Store"
+  },
+  "home": {
+    "title": "Batteries-included starter",
+    "desc": "React Router, TanStack Query, Zustand, Tailwind, MSW, ESLint, Prettier, Vitest",
+    "packagesTitle": "Included",
+    "actionsTitle": "Quick actions",
+    "actionsDesc": "Try a toast or jump to other pages in the top navigation.",
+    "toastBtn": "Show toast",
+    "toastOk": "It works!"
+  }
+}

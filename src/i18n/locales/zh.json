@@ -1,0 +1,20 @@
+{
+  "appName": "React Playground",
+  "nav": {
+    "home": "首页",
+    "form": "表单",
+    "query": "请求",
+    "roads": "道路网",
+    "map3d": "3D",
+    "store": "状态"
+  },
+  "home": {
+    "title": "开箱即用的项目模板",
+    "desc": "React Router、TanStack Query、Zustand、Tailwind、MSW、ESLint、Prettier、Vitest",
+    "packagesTitle": "已集成",
+    "actionsTitle": "快速操作",
+    "actionsDesc": "点一下 toast，或通过顶部导航切换页面。",
+    "toastBtn": "弹个提示",
+    "toastOk": "OK!"
+  }
+}
