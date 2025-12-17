@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "roads:download": "python3 scripts/osm/download_roads.py",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
     "test": "vitest",

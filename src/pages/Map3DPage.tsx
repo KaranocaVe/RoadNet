@@ -1,8 +1,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 
-import type { FeatureCollection, GeoJsonProperties, LineString, MultiLineString } from 'geojson'
+import type { GeoJsonProperties } from 'geojson'
 import maplibregl, {
-  type GeoJSONSource,
   type LngLatBoundsLike,
   type Map as MapLibreMap,
   type MapLayerMouseEvent,
@@ -11,14 +10,22 @@ import maplibregl, {
 } from 'maplibre-gl'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import {
+  bindRoadInteractions,
+  ensureRoadLayers,
+  ensureRoadSource,
+  removeRoadOverlay,
+  ROAD_GLOW_LAYER_ID,
+  ROAD_LINE_LAYER_ID,
+  ROAD_SOURCE_ID,
+  type RoadFeatureCollection,
+  unbindRoadInteractions,
+} from '@/lib/map/roadsLayer'
 import { useAppStore } from '@/store/appStore'
 
 type BaseMap = 'carto' | 'osm' | 'amap'
 type MapStyleInput = StyleSpecification | string
 type CoordMode = 'wgs84' | 'gcj02'
-
-type RoadGeometry = LineString | MultiLineString
-type RoadFeatureCollection = FeatureCollection<RoadGeometry>
 
 const ROAD_DATA_URL: Record<CoordMode, string> = {
   wgs84: '/data/chengdu_roads_wgs84.geojson',
@@ -50,6 +57,7 @@ const SICHUAN_BOUNDS: LngLatBoundsLike = [
 ]
 
 const TERRAIN_MIN_ZOOM = 5
+const ROADS_LAYER_MIN_ZOOM = 7
 
 const CHENGDU_CAMERA = {
   center: [104.0656, 30.6622] as [number, number],
@@ -177,8 +185,8 @@ function buildTerrainSpec(enabled: boolean, exaggeration: number): TerrainSpecif
 }
 
 function getInsertBeforeRoadsId(map: MapLibreMap): string | undefined {
-  if (map.getLayer('roads-glow')) return 'roads-glow'
-  if (map.getLayer('roads-line')) return 'roads-line'
+  if (map.getLayer(ROAD_GLOW_LAYER_ID)) return ROAD_GLOW_LAYER_ID
+  if (map.getLayer(ROAD_LINE_LAYER_ID)) return ROAD_LINE_LAYER_ID
   return undefined
 }
 
@@ -278,17 +286,35 @@ export function Map3DPage() {
       .addTo(map)
   }, [])
 
+  const clearRoadHover = useCallback((map?: MapLibreMap) => {
+    if (!map) {
+      hoveredRoadIdRef.current = null
+      return
+    }
+    if (hoveredRoadIdRef.current != null && map.getSource(ROAD_SOURCE_ID)) {
+      map.setFeatureState(
+        { source: ROAD_SOURCE_ID, id: hoveredRoadIdRef.current },
+        { hover: false },
+      )
+    }
+    hoveredRoadIdRef.current = null
+    map.getCanvas().style.cursor = ''
+  }, [])
+
   const onRoadMove = useCallback((e: MapLayerMouseEvent) => {
     const map = mapRef.current
-    if (!map) return
+    if (!map || !map.getSource(ROAD_SOURCE_ID)) return
     const f = e.features?.[0]
     const nextId = f?.id ?? null
     if (hoveredRoadIdRef.current != null && hoveredRoadIdRef.current !== nextId) {
-      map.setFeatureState({ source: 'roads', id: hoveredRoadIdRef.current }, { hover: false })
+      map.setFeatureState(
+        { source: ROAD_SOURCE_ID, id: hoveredRoadIdRef.current },
+        { hover: false },
+      )
     }
     if (nextId != null && hoveredRoadIdRef.current !== nextId) {
       hoveredRoadIdRef.current = nextId
-      map.setFeatureState({ source: 'roads', id: nextId }, { hover: true })
+      map.setFeatureState({ source: ROAD_SOURCE_ID, id: nextId }, { hover: true })
     }
     map.getCanvas().style.cursor = nextId != null ? 'pointer' : ''
   }, [])
@@ -296,148 +322,38 @@ export function Map3DPage() {
   const onRoadLeave = useCallback(() => {
     const map = mapRef.current
     if (!map) return
-    map.getCanvas().style.cursor = ''
-    if (hoveredRoadIdRef.current != null) {
-      map.setFeatureState({ source: 'roads', id: hoveredRoadIdRef.current }, { hover: false })
-      hoveredRoadIdRef.current = null
-    }
-  }, [])
+    clearRoadHover(map)
+  }, [clearRoadHover])
 
-  const bindRoadInteractions = useCallback(
-    (map: MapLibreMap) => {
-      if (!map.getLayer('roads-line')) return
-      map.off('click', 'roads-line', onRoadClick)
-      map.off('mousemove', 'roads-line', onRoadMove)
-      map.off('mouseleave', 'roads-line', onRoadLeave)
-      map.on('click', 'roads-line', onRoadClick)
-      map.on('mousemove', 'roads-line', onRoadMove)
-      map.on('mouseleave', 'roads-line', onRoadLeave)
-    },
-    [onRoadClick, onRoadLeave, onRoadMove],
-  )
-
-  const unbindRoadInteractions = useCallback(
-    (map: MapLibreMap) => {
-      map.off('click', 'roads-line', onRoadClick)
-      map.off('mousemove', 'roads-line', onRoadMove)
-      map.off('mouseleave', 'roads-line', onRoadLeave)
-      map.getCanvas().style.cursor = ''
-      if (hoveredRoadIdRef.current != null) {
-        map.setFeatureState({ source: 'roads', id: hoveredRoadIdRef.current }, { hover: false })
-        hoveredRoadIdRef.current = null
-      }
-    },
-    [onRoadClick, onRoadLeave, onRoadMove],
-  )
-
-  const removeRoadOverlay = useCallback(
+  const detachRoadOverlay = useCallback(
     (map: MapLibreMap) => {
       popupRef.current?.remove()
       popupRef.current = null
-      if (map.getSource('roads')) {
-        unbindRoadInteractions(map)
-      }
-      if (map.getLayer('roads-line')) map.removeLayer('roads-line')
-      if (map.getLayer('roads-glow')) map.removeLayer('roads-glow')
-      if (map.getSource('roads')) {
-        map.removeSource('roads')
-      }
+      clearRoadHover(map)
+      unbindRoadInteractions(map, {
+        onClick: onRoadClick,
+        onMove: onRoadMove,
+        onLeave: onRoadLeave,
+      })
+      removeRoadOverlay(map)
     },
-    [unbindRoadInteractions],
+    [clearRoadHover, onRoadClick, onRoadLeave, onRoadMove],
   )
 
-  const ensureRoadLayers = useCallback(
-    (map: MapLibreMap, geojson: RoadFeatureCollection) => {
-      if (!map.getSource('roads')) {
-        map.addSource('roads', { type: 'geojson', data: geojson, generateId: true })
-      } else {
-        ;(map.getSource('roads') as GeoJSONSource).setData(geojson)
-      }
-
-      if (!map.getLayer('roads-glow')) {
-        map.addLayer({
-          id: 'roads-glow',
-          type: 'line',
-          source: 'roads',
-          layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: {
-            'line-color': [
-              'match',
-              ['get', 'highway'],
-              'motorway',
-              '#fb7185',
-              'trunk',
-              '#fdba74',
-              'primary',
-              '#fcd34d',
-              'secondary',
-              '#86efac',
-              'tertiary',
-              '#7dd3fc',
-              'residential',
-              '#c4b5fd',
-              'service',
-              '#cbd5e1',
-              '#94a3b8',
-            ],
-            'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.2, 12, 2.4, 15, 4.2],
-            'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.5, 0.22],
-            'line-blur': 1.0,
-          },
-        })
-      }
-
-      if (!map.getLayer('roads-line')) {
-        map.addLayer({
-          id: 'roads-line',
-          type: 'line',
-          source: 'roads',
-          layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: {
-            'line-color': [
-              'case',
-              ['boolean', ['feature-state', 'hover'], false],
-              '#0ea5e9',
-              [
-                'match',
-                ['get', 'highway'],
-                'motorway',
-                '#ef4444',
-                'trunk',
-                '#f97316',
-                'primary',
-                '#f59e0b',
-                'secondary',
-                '#22c55e',
-                'tertiary',
-                '#38bdf8',
-                'residential',
-                '#a78bfa',
-                'service',
-                '#94a3b8',
-                '#64748b',
-              ],
-            ],
-            'line-width': [
-              'interpolate',
-              ['linear'],
-              ['zoom'],
-              9,
-              ['case', ['boolean', ['feature-state', 'hover'], false], 1.4, 1.0],
-              12,
-              ['case', ['boolean', ['feature-state', 'hover'], false], 2.4, 1.6],
-              15,
-              ['case', ['boolean', ['feature-state', 'hover'], false], 4.4, 3.0],
-            ],
-            'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.98, 0.9],
-          },
-        })
-      }
-
-      bindRoadInteractions(map)
-    },
-    [bindRoadInteractions],
+  const ensureRoadOverlayRef = useRef<(map: MapLibreMap, geojson: RoadFeatureCollection) => void>(
+    () => {},
   )
+
+  ensureRoadOverlayRef.current = (map: MapLibreMap, geojson: RoadFeatureCollection) => {
+    ensureRoadSource(map, geojson)
+    ensureRoadLayers(map, { minzoom: ROADS_LAYER_MIN_ZOOM })
+    clearRoadHover(map)
+    bindRoadInteractions(map, {
+      onClick: onRoadClick,
+      onMove: onRoadMove,
+      onLeave: onRoadLeave,
+    })
+  }
 
   const apply3D = useCallback(
     (map: MapLibreMap) => {
@@ -567,13 +483,13 @@ export function Map3DPage() {
     syncRoadOverlayRef.current = (map: MapLibreMap) => {
       const geojson = roadsDataRef.current
       if (!roadsEnabled) {
-        removeRoadOverlay(map)
+        detachRoadOverlay(map)
         return
       }
       if (!geojson) return
-      ensureRoadLayers(map, geojson)
+      ensureRoadOverlayRef.current(map, geojson)
     }
-  }, [ensureRoadLayers, removeRoadOverlay, roadsEnabled])
+  }, [detachRoadOverlay, roadsEnabled])
 
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return
@@ -639,18 +555,23 @@ export function Map3DPage() {
       })
     }
     map.on('move', scheduleCameraSync)
+    const handleZoomEnd = () => {
+      if (!map.isStyleLoaded()) return
+      apply3DRef.current(map)
+    }
+    map.on('zoomend', handleZoomEnd)
 
     mapRef.current = map
     return () => {
       map.off('move', scheduleCameraSync)
-      popupRef.current?.remove()
-      popupRef.current = null
+      map.off('zoomend', handleZoomEnd)
+      detachRoadOverlay(map)
       map.remove()
       mapRef.current = null
       delete (window as unknown as { __map3d?: MapLibreMap }).__map3d
       if (raf) window.cancelAnimationFrame(raf)
     }
-  }, [theme])
+  }, [detachRoadOverlay, theme])
 
   useEffect(() => {
     const map = mapRef.current
@@ -659,8 +580,9 @@ export function Map3DPage() {
     const nextKey = getStyleKey(baseMap, theme)
     if (styleKeyRef.current === nextKey) return
     styleKeyRef.current = nextKey
+    detachRoadOverlay(map)
     map.setStyle(getBaseStyle(baseMap, theme), { diff: false })
-  }, [baseMap, theme])
+  }, [baseMap, detachRoadOverlay, theme])
 
   useEffect(() => {
     const map = mapRef.current
@@ -709,7 +631,7 @@ export function Map3DPage() {
         roadsBoundsRef.current = computeGeoJsonBounds(geojson)
 
         if (roadsEnabled) {
-          const apply = () => ensureRoadLayers(map, geojson)
+          const apply = () => ensureRoadOverlayRef.current(map, geojson)
           if (map.isStyleLoaded()) apply()
           else map.once('style.load', apply)
         }
@@ -721,7 +643,7 @@ export function Map3DPage() {
     }
 
     run().catch(() => {})
-  }, [coordMode, ensureRoadLayers, roadsEnabled])
+  }, [coordMode, roadsEnabled])
 
   const setMapPitch = (next: number) => {
     const map = mapRef.current
@@ -990,6 +912,10 @@ export function Map3DPage() {
               : '矢量底图 + DEM 地形：可用于验证成都 3D 建筑与道路叠加可行性。'}
           </div>
         </div>
+      </div>
+
+      <div className="pointer-events-auto absolute bottom-4 left-4 hidden rounded-2xl border border-white/30 bg-white/75 px-3 py-2 text-xs text-slate-700 shadow-lg backdrop-blur md:bottom-6 md:left-6 md:block dark:border-slate-700/50 dark:bg-slate-950/60 dark:text-slate-200">
+        鼠标左键拖动画面，右键或按住 Shift 拖动可旋转/倾斜，滚轮缩放；点击道路查看属性。
       </div>
     </div>
   )

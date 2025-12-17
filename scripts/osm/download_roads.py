@@ -239,8 +239,8 @@ def main() -> int:
     parser.add_argument(
         "--bbox",
         type=parse_bbox,
-        default=(30.63, 104.03, 30.70, 104.10),
-        help='查询 bbox，格式 "south,west,north,east"，默认成都核心区',
+        default=(30.0, 103.0, 31.2, 104.8),
+        help='查询 bbox，格式 "south,west,north,east"，默认覆盖成都及周边更大范围',
     )
     parser.add_argument(
         "--drivable-only",
@@ -314,4 +314,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

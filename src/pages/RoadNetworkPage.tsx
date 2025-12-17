@@ -1,8 +1,7 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 
-import type { FeatureCollection, GeoJsonProperties, LineString, MultiLineString } from 'geojson'
+import type { GeoJsonProperties } from 'geojson'
 import maplibregl, {
-  type GeoJSONSource,
   type LngLatBoundsLike,
   type Map as MapLibreMap,
   type MapLayerMouseEvent,
@@ -10,13 +9,18 @@ import maplibregl, {
 } from 'maplibre-gl'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import type { RoadFeatureCollection } from '@/lib/map/roadsLayer'
+import {
+  bindRoadInteractions,
+  ensureRoadLayers,
+  ensureRoadSource,
+  removeRoadOverlay,
+  ROAD_SOURCE_ID,
+} from '@/lib/map/roadsLayer'
 import { useAppStore } from '@/store/appStore'
 
 type CoordMode = 'wgs84' | 'gcj02'
 type BaseMap = 'carto' | 'osm' | 'amap'
-
-type RoadGeometry = LineString | MultiLineString
-type RoadFeatureCollection = FeatureCollection<RoadGeometry>
 
 type MapStyleInput = StyleSpecification | string
 
@@ -213,15 +217,18 @@ export function RoadNetworkPage() {
 
   const onRoadMove = useCallback((e: MapLayerMouseEvent) => {
     const map = mapRef.current
-    if (!map) return
+    if (!map || !map.getSource(ROAD_SOURCE_ID)) return
     const f = e.features?.[0]
     const nextId = f?.id ?? null
     if (hoveredRoadIdRef.current != null && hoveredRoadIdRef.current !== nextId) {
-      map.setFeatureState({ source: 'roads', id: hoveredRoadIdRef.current }, { hover: false })
+      map.setFeatureState(
+        { source: ROAD_SOURCE_ID, id: hoveredRoadIdRef.current },
+        { hover: false },
+      )
     }
     if (nextId != null && hoveredRoadIdRef.current !== nextId) {
       hoveredRoadIdRef.current = nextId
-      map.setFeatureState({ source: 'roads', id: nextId }, { hover: true })
+      map.setFeatureState({ source: ROAD_SOURCE_ID, id: nextId }, { hover: true })
     }
     map.getCanvas().style.cursor = nextId != null ? 'pointer' : ''
   }, [])
@@ -230,128 +237,38 @@ export function RoadNetworkPage() {
     const map = mapRef.current
     if (!map) return
     map.getCanvas().style.cursor = ''
-    if (hoveredRoadIdRef.current != null) {
-      map.setFeatureState({ source: 'roads', id: hoveredRoadIdRef.current }, { hover: false })
+    if (hoveredRoadIdRef.current != null && map.getSource(ROAD_SOURCE_ID)) {
+      map.setFeatureState(
+        { source: ROAD_SOURCE_ID, id: hoveredRoadIdRef.current },
+        { hover: false },
+      )
       hoveredRoadIdRef.current = null
     }
   }, [])
 
-  const bindRoadInteractions = useCallback(
-    (map: MapLibreMap) => {
-      if (!map.getLayer('roads-line')) return
-      map.off('click', 'roads-line', onRoadClick)
-      map.off('mousemove', 'roads-line', onRoadMove)
-      map.off('mouseleave', 'roads-line', onRoadLeave)
-      map.on('click', 'roads-line', onRoadClick)
-      map.on('mousemove', 'roads-line', onRoadMove)
-      map.on('mouseleave', 'roads-line', onRoadLeave)
-    },
-    [onRoadClick, onRoadLeave, onRoadMove],
+  const ensureRoadOverlayRef = useRef<(map: MapLibreMap, geojson: RoadFeatureCollection) => void>(
+    () => {},
   )
 
-  const ensureRoadLayers = useCallback(
-    (map: MapLibreMap, geojson: RoadFeatureCollection) => {
-      if (!map.getSource('roads')) {
-        map.addSource('roads', { type: 'geojson', data: geojson, generateId: true })
-      } else {
-        ;(map.getSource('roads') as GeoJSONSource).setData(geojson)
-      }
+  ensureRoadOverlayRef.current = (map: MapLibreMap, geojson: RoadFeatureCollection) => {
+    ensureRoadSource(map, geojson)
+    ensureRoadLayers(map, { minzoom: 5 })
+    if (hoveredRoadIdRef.current != null) {
+      map.setFeatureState(
+        { source: ROAD_SOURCE_ID, id: hoveredRoadIdRef.current },
+        { hover: false },
+      )
+      hoveredRoadIdRef.current = null
+    }
+    map.getCanvas().style.cursor = ''
+    bindRoadInteractions(map, { onClick: onRoadClick, onMove: onRoadMove, onLeave: onRoadLeave })
+  }
 
-      if (!map.getLayer('roads-glow')) {
-        map.addLayer({
-          id: 'roads-glow',
-          type: 'line',
-          source: 'roads',
-          layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: {
-            'line-color': [
-              'match',
-              ['get', 'highway'],
-              'motorway',
-              '#fb7185',
-              'trunk',
-              '#fdba74',
-              'primary',
-              '#fcd34d',
-              'secondary',
-              '#86efac',
-              'tertiary',
-              '#7dd3fc',
-              'residential',
-              '#c4b5fd',
-              'service',
-              '#cbd5e1',
-              '#94a3b8',
-            ],
-            'line-width': ['interpolate', ['linear'], ['zoom'], 5, 1.2, 8, 2.2, 12, 4.0, 15, 7.0],
-            'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.55, 0.25],
-            'line-blur': 1.2,
-          },
-        })
-      }
-
-      if (!map.getLayer('roads-line')) {
-        map.addLayer({
-          id: 'roads-line',
-          type: 'line',
-          source: 'roads',
-          layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: {
-            'line-color': [
-              'case',
-              ['boolean', ['feature-state', 'hover'], false],
-              '#0ea5e9',
-              [
-                'match',
-                ['get', 'highway'],
-                'motorway',
-                '#ef4444',
-                'trunk',
-                '#f97316',
-                'primary',
-                '#f59e0b',
-                'secondary',
-                '#22c55e',
-                'tertiary',
-                '#38bdf8',
-                'residential',
-                '#a78bfa',
-                'service',
-                '#94a3b8',
-                '#64748b',
-              ],
-            ],
-            'line-width': [
-              'interpolate',
-              ['linear'],
-              ['zoom'],
-              5,
-              ['case', ['boolean', ['feature-state', 'hover'], false], 1.2, 0.9],
-              8,
-              ['case', ['boolean', ['feature-state', 'hover'], false], 2.0, 1.4],
-              12,
-              ['case', ['boolean', ['feature-state', 'hover'], false], 3.2, 2.2],
-              15,
-              ['case', ['boolean', ['feature-state', 'hover'], false], 5.2, 3.6],
-            ],
-            'line-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.95, 0.85],
-          },
-        })
-      }
-
-      bindRoadInteractions(map)
-    },
-    [bindRoadInteractions],
-  )
-
-  const syncRoadOverlay = useCallback(
-    (map: MapLibreMap) => {
-      const geojson = roadsDataRef.current
-      if (!geojson) return
-      ensureRoadLayers(map, geojson)
-    },
-    [ensureRoadLayers],
-  )
+  const syncRoadOverlay = useCallback((map: MapLibreMap) => {
+    const geojson = roadsDataRef.current
+    if (!geojson) return
+    ensureRoadOverlayRef.current(map, geojson)
+  }, [])
 
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return
@@ -389,6 +306,7 @@ export function RoadNetworkPage() {
     mapRef.current = map
     return () => {
       popupRef.current?.remove()
+      removeRoadOverlay(map)
       map.remove()
       mapRef.current = null
     }
@@ -407,6 +325,7 @@ export function RoadNetworkPage() {
     popupRef.current?.remove()
     popupRef.current = null
     hoveredRoadIdRef.current = null
+    removeRoadOverlay(map)
     map.setStyle(getBaseStyle(baseMap, theme), { diff: false })
   }, [baseMap, theme])
 
@@ -433,7 +352,7 @@ export function RoadNetworkPage() {
         roadsBoundsRef.current = bounds
 
         const apply = () => {
-          ensureRoadLayers(map, geojson)
+          ensureRoadOverlayRef.current(map, geojson)
         }
 
         if (map.isStyleLoaded()) apply()
@@ -446,7 +365,7 @@ export function RoadNetworkPage() {
     }
 
     run().catch(() => {})
-  }, [coordMode, ensureRoadLayers])
+  }, [coordMode])
 
   const fitSichuan = () => {
     const map = mapRef.current

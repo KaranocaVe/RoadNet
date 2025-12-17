@@ -34,16 +34,19 @@ npm test
 
 ### 1) 生成道路 GeoJSON（OSM / Overpass）
 
-默认生成成都核心区 bbox（同时输出 WGS84 与 GCJ-02 两份）：
+默认生成「成都及周边」较大 bbox（同时输出 WGS84 与 GCJ-02 两份）：
 
 ```bash
 python3 scripts/osm/download_roads.py
+# 或者 npm run roads:download
 ```
 
 自定义 bbox（格式：south,west,north,east）：
 
 ```bash
-python3 scripts/osm/download_roads.py --bbox "30.63,104.03,30.70,104.10"
+python3 scripts/osm/download_roads.py --bbox "30.0,103.0,31.2,104.8"
+# 或更大，例如全四川（时间更久且可能超时，可视情况分块）：
+# python3 scripts/osm/download_roads.py --bbox "26.0,97.3,34.5,108.5"
 ```
 
 输出位置：
@@ -67,6 +70,9 @@ npm run dev
 ## 3D 地形验证
 
 启动后打开 `http://localhost:5173/map3d`，可切换底图并启用地形/阴影/天空，用于验证 MapLibre 的 3D terrain 可行性。
+
+- 地形仅在缩放到 5 级以上时启用；若出现 DEM 越界会自动关闭，可放大后再开。
+- 道路/建筑可独立开关；支持滑杆控制夸张度、俯仰与方向（鼠标拖拽也可旋转/倾斜）。
 
 ## 说明
 
