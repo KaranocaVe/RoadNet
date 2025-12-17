@@ -8,6 +8,16 @@
 
 项目只有两个沉浸式全屏页面（无 Header），页面内可一键切换 2D/3D。
 
+## 预览
+
+**2D（四川道路网）**
+
+![2D roads](docs/screenshots/roads.png)
+
+**3D（成都地形/建筑）**
+
+![3D map](docs/screenshots/map3d.png)
+
 ## 页面
 
 - `http://localhost:5173/roads`：2D（四川视图）道路网叠加验证
