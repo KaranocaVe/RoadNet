@@ -10,13 +10,13 @@
 
 ## 预览
 
-**2D（四川道路网）**
-
-![2D roads](docs/screenshots/roads.png)
-
 **3D（成都地形/建筑）**
 
 ![3D map](docs/screenshots/map3d.png)
+
+**2D（四川道路网）**
+
+![2D roads](docs/screenshots/roads.png)
 
 ## 页面
 
