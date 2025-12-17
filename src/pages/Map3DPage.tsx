@@ -9,6 +9,7 @@ import maplibregl, {
   type TerrainSpecification,
 } from 'maplibre-gl'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 
 import {
   bindRoadInteractions,
@@ -260,6 +261,14 @@ export function Map3DPage() {
       'focus:outline-none focus:ring-2 focus:ring-slate-400/50 dark:focus:ring-slate-500/50',
       active
         ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-900 dark:border-emerald-400/40 dark:bg-emerald-400/10 dark:text-emerald-100'
+        : 'border-slate-200 bg-white/60 text-slate-700 hover:bg-white dark:border-slate-700/60 dark:bg-slate-950/40 dark:text-slate-200 dark:hover:bg-slate-900/60',
+    ].join(' ')
+
+  const navPillClassName = (active: boolean) =>
+    [
+      'inline-flex items-center justify-center rounded-full border px-3 py-1 text-xs font-semibold tracking-wide transition',
+      active
+        ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
         : 'border-slate-200 bg-white/60 text-slate-700 hover:bg-white dark:border-slate-700/60 dark:bg-slate-950/40 dark:text-slate-200 dark:hover:bg-slate-900/60',
     ].join(' ')
 
@@ -708,7 +717,7 @@ export function Map3DPage() {
   }, [baseLoading, mapError, roadsCount, roadsError, roadsLoading])
 
   return (
-    <div className="relative right-1/2 left-1/2 -my-8 mr-[-50vw] ml-[-50vw] h-[calc(100vh-5rem)] w-screen">
+    <div className="fixed inset-0">
       <div className="absolute inset-0">
         <div ref={mapContainerRef} className="h-full w-full" />
       </div>
@@ -722,7 +731,15 @@ export function Map3DPage() {
               MapLibre · Terrain + Buildings + Roads
             </div>
           </div>
-          <div className="text-right text-xs text-slate-600 dark:text-slate-300">{label}</div>
+          <div className="flex flex-col items-end gap-2 text-right text-xs text-slate-600 dark:text-slate-300">
+            <div className="flex items-center gap-2">
+              <Link to="/roads" className={navPillClassName(false)}>
+                2D
+              </Link>
+              <span className={navPillClassName(true)}>3D</span>
+            </div>
+            <div>{label}</div>
+          </div>
         </div>
 
         <div className="space-y-3">

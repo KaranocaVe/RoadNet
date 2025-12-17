@@ -85,6 +85,9 @@ export default defineConfig({
     terrariumProxyPlugin(),
   ],
   test: {
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    exclude: ['tests/e2e/**'],
+    passWithNoTests: true,
     environment: 'jsdom',
     setupFiles: ['./src/setupTests.ts'],
     globals: true,
